@@ -42,6 +42,22 @@ class JournalEntryClient extends BaseClient
     }
 
     /**
+     * Delete a Journal Entry in QuickBooks Online
+     *
+     * POST /journalentry?operation=delete&minorversion=75
+     * with body { Id, SyncToken }
+     */
+    public function delete(string $qboJournalEntryId, string $syncToken): object
+    {
+        $payload = [
+            'Id'        => $qboJournalEntryId,
+            'SyncToken' => $syncToken,
+        ];
+
+        return $this->sendRequest('POST', $this->endpoint('journalentry?operation=delete'), $payload);
+    }
+
+    /**
      * Get the DocNumber of the most recent journal entry (by TxnDate).
      * Returns null when no journal entries exist or none have a DocNumber.
      */

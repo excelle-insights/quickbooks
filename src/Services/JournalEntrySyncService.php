@@ -15,6 +15,74 @@ class JournalEntrySyncService
     ) {}
 
     /**
+     * Delete a Journal Entry in QBO, then remove its local mirror rows.
+     *
+     * Returns status:
+     *   'deleted'    - deleted in QBO (or already gone there) and mirror rows removed
+     *   'not_synced' - no QBO id recorded; nothing was sent to QBO, mirror rows removed
+     *   'failed'     - a QBO delete failed; mirror rows are left untouched
+     */
+    public function delete(int $localId): object
+    {
+        $rows = $this->entries->findAllByLocalId($localId);
+
+        $qboIds = [];
+        foreach ($rows as $row) {
+            if (!empty($row->qbo_id)) {
+                $qboIds[(string) $row->qbo_id] = true;
+            }
+        }
+        $qboIds = array_keys($qboIds);
+
+        $alreadyDeleted = [];
+        foreach ($qboIds as $qboId) {
+            try {
+                $qboJE = $this->qbo->getById((string) $qboId);
+                $syncToken = (string) ($qboJE->JournalEntry->SyncToken ?? '');
+                $result = $this->qbo->delete((string) $qboId, $syncToken);
+
+                if (($result->JournalEntry->status ?? '') !== 'Deleted') {
+                    throw new \RuntimeException('Unexpected QBO delete response: ' . json_encode($result));
+                }
+            } catch (\Throwable $e) {
+                if ($this->isObjectNotFound($e)) {
+                    $alreadyDeleted[] = (string) $qboId;
+                    continue;
+                }
+
+                error_log('QBO JournalEntry delete failed: ' . $e->getMessage());
+                return (object) [
+                    'status'   => 'failed',
+                    'local_id' => $localId,
+                    'qbo_id'   => (string) $qboId,
+                    'error'    => $e->getMessage(),
+                ];
+            }
+        }
+
+        foreach ($rows as $row) {
+            $this->lines->deleteByJournalEntry((int) $row->id);
+            $this->entries->delete((int) $row->id);
+        }
+
+        return (object) [
+            'status'          => empty($qboIds) ? 'not_synced' : 'deleted',
+            'local_id'        => $localId,
+            'qbo_ids'         => array_map('strval', $qboIds),
+            'already_deleted' => $alreadyDeleted,
+        ];
+    }
+
+    /**
+     * QBO answers 610 "Object Not Found" for an entry that no longer exists
+     */
+    private function isObjectNotFound(\Throwable $e): bool
+    {
+        $message = $e->getMessage();
+        return str_contains($message, '"code":"610"') || stripos($message, 'Object Not Found') !== false;
+    }
+
+    /**
      * Update & sync a Journal Entry
      */
     public function update(array $data): object

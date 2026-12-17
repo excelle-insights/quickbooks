@@ -151,6 +151,28 @@ class QboJournalEntryRepository
     }
 
     /**
+     * All rows for a local_id (an entry may have been pushed more than once)
+     */
+    public function findAllByLocalId(int $localId): array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT * FROM {$this->table} WHERE local_id = ? ORDER BY id ASC"
+        );
+        $stmt->execute([$localId]);
+
+        return $stmt->fetchAll(PDO::FETCH_OBJ);
+    }
+
+    /**
+     * Delete a journal entry header row
+     */
+    public function delete(int $id): void
+    {
+        $stmt = $this->pdo->prepare("DELETE FROM {$this->table} WHERE id = ?");
+        $stmt->execute([$id]);
+    }
+
+    /**
      * Entries pending sync or retry
      */
     public function getPending(int $maxRetries = 5): array
