@@ -451,6 +451,28 @@ class QuickBooksManager
         return $service->create($data);
     }
 
+    /**
+     * Delete a journal entry in QBO by its local_id and remove its mirror rows.
+     * See JournalEntrySyncService::delete() for the returned status values.
+     */
+    public function deleteJournalEntry(int $localId): object
+    {
+        $client = new JournalEntryClient(
+            $this->baseUrl,
+            $this->companyId,
+            $this->auth,
+            $this->http
+        );
+
+        $service = new JournalEntrySyncService(
+            new QboJournalEntryRepository($this->pdo),
+            new QboJournalEntryLineRepository($this->pdo),
+            $client
+        );
+
+        return $service->delete($localId);
+    }
+
     public function updateJournalEntry(array $data): object
     {
         if (empty($data['qbo_company_id'])) {
